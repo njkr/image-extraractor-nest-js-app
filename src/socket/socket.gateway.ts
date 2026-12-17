@@ -30,9 +30,9 @@ export class SocketGateway
   constructor() {
     this.openAi = new ChatOpenAI({
       openAIApiKey: process.env.OPENAI_API_KEY,
-      model: 'gpt-4.1-nano',
+      model: 'gpt-5.4-nano',
       temperature: 0,
-      maxTokens: 512, // shorter answers finish sooner
+      modelKwargs: { max_completion_tokens: 512 }, // shorter answers finish sooner
       timeout: 15000, // fail fast instead of hanging
       maxRetries: 1,
     });
