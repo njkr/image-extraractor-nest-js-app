@@ -32,6 +32,9 @@ export class SocketGateway
       openAIApiKey: process.env.OPENAI_API_KEY,
       model: 'gpt-4.1-nano',
       temperature: 0,
+      maxTokens: 512, // shorter answers finish sooner
+      timeout: 15000, // fail fast instead of hanging
+      maxRetries: 1,
     });
   }
 
@@ -42,11 +45,13 @@ export class SocketGateway
   afterInit() {
     console.log('socket init');
   }
+
   handleConnection(client: Socket) {
-    console.log('client connected' + client.id);
+    console.log('client connected ' + client.id);
   }
+
   handleDisconnect(client: Socket) {
-    console.log('client disconnected' + client.id);
+    console.log('client disconnected ' + client.id);
   }
 
   @SubscribeMessage('take_screenshot')
@@ -66,37 +71,33 @@ export class SocketGateway
 
   @SubscribeMessage('streaming_event')
   async imageData(@MessageBody() data: Data) {
-    // console.log(imageData.text);
-
     const { type, id, text } = data;
 
-    // Generalize the prompt to instruct the model to return answers in markdown format
     const prompt = `
-    You are a helpful assistant. The following text has been extracted from an image and contains a question.
-  
-    Your task is to respond in markdown format, no matter the type of question. This could include explanations, bullet points, lists, code snippets, or any other relevant format. Be sure to structure the response clearly in markdown.
-  
-    Question: ${text}
-  
-    Answer in markdown:
-    `;
+You are a helpful assistant. Answer the question below.
+
+Format your response in markdown. Use explanations, bullet points, lists, code snippets, or other markdown elements as appropriate, and structure the response clearly.
+
+Question: ${text}
+
+Answer in markdown:
+`;
+
+    // Tell the client immediately, before the model call starts.
+    this.server.emit('stream_response', {
+      question: text,
+      isError: false,
+      type,
+      id,
+      status: 'start',
+      createdAt: new Date().toISOString(),
+    });
 
     try {
-      // Directly invoke the model (without output parser)
       const stream = await this.openAi.stream(prompt);
 
-      this.server.emit('stream_response', {
-        question: text,
-        isError: false,
-        type,
-        id,
-        status: 'start',
-        createdAt: new Date().toISOString(),
-      });
-
       for await (const chunk of stream) {
-        // Process the stream chunk
-        if (chunk) {
+        if (chunk?.content) {
           this.server.emit('stream_response', {
             content: chunk.content,
             isError: false,
